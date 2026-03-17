@@ -1,0 +1,83 @@
+# STATE.yaml - 统一多Agent协作状态文件
+# 所有Agent读取和更新此文件来协调工作
+
+project: unified-agent-demo
+updated: 2026-03-17T08:00:00+08:00
+version: 1
+
+# ========== 锁状态 ==========
+lock:
+  holder: null
+  expires: null
+  acquired_at: null
+
+# ========== 全局状态 ==========
+status: ready  # ready | busy | blocked | maintenance
+mode: research  # research | dev
+
+# ========== 任务列表 ==========
+tasks: []
+
+# ========== 阻塞项 ==========
+blocked: []
+
+# ========== 待处理行动 ==========
+next_actions: []
+
+# ========== 错误处理状态 ==========
+errors:
+  retry_count: 0
+  max_retries: 3
+  failed_tasks: []
+  last_error: null
+
+# ========== 质量指标 ==========
+metrics:
+  # 通用指标
+  total_tasks: 0
+  completed_tasks: 0
+  blocked_tasks: 0
+  
+  # 研究模式指标
+  research:
+    sources_verified: 0
+    contradictions_found: 0
+    documents_produced: 0
+    
+  # 开发模式指标
+  dev:
+    test_coverage: 0
+    open_bugs: 0
+    code_files_created: 0
+    unit_tests_passed: 0
+    unit_tests_total: 0
+
+# ========== 项目时间线 ==========
+timeline:
+  phase_1_init: "进行中"
+  phase_2_execution: "待开始"
+  phase_3_review: "待开始"
+  phase_4_delivery: "待开始"
+
+# ========== 今日进展 ==========
+today_progress: []
+
+# ========== 代码统计（开发模式） ==========
+code_stats: {}
+
+# ========== 通信上下文 ==========
+context:
+  last_task_id: null
+  last_agent: null
+  pending_review: []
+  pending_questions: []
+
+# ========== 决策日志引用 ==========
+decisions:
+  log_file: "DECISIONS.md"
+  recent_decisions: []
+
+# ========== 目标追踪 ==========
+goals:
+  log_file: "GOALS.md"
+  current_okr: {}

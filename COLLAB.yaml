@@ -1,0 +1,344 @@
+# 统一多Agent协作框架 v2.0
+# Unified Multi-Agent Collaboration Framework
+
+# ========== 框架概述 ==========
+framework:
+  name: unified-agent-framework
+  description: 融合软件开发与通用任务的多Agent协作框架
+  version: "2.0"
+  created: 2026-03-17T08:00:00+08:00
+  
+# ========== 角色系统 ==========
+# 支持两种模式：开发模式(Dev Mode) 和 研究模式(Research Mode)
+roles:
+  # ===== 开发模式角色 =====
+  architect:
+    name: "架构师"
+    description: "需求分析、架构设计、技术选型、任务拆解"
+    mode: dev
+    responsibilities:
+      - 分析需求并创建设计文档
+      - 拆解为可执行的任务
+      - 技术决策和选型
+      - 代码审查和架构合规检查
+    capabilities: [design, architecture, planning, review]
+    permissions:
+      - docs/ 读写
+      - STATE.yaml 管理
+      - 技术决策记录
+    max_concurrent: 5
+    
+  developer:
+    name: "开发工程师"
+    description: "代码实现、Bug修复、单元测试"
+    mode: dev
+    responsibilities:
+      - 基于设计文档实现代码
+      - 编写单元测试（覆盖率≥80%）
+      - Git操作（branch/commit/PR）
+      - 更新任务状态
+    capabilities: [coding, testing, git]
+    permissions:
+      - src/ 读写
+      - tests/ 读写
+      - Git操作
+    max_concurrent: 3
+    
+  tester:
+    name: "测试工程师"
+    description: "测试用例、自动化测试、质量报告"
+    mode: dev
+    responsibilities:
+      - 基于设计生成测试用例
+      - 执行测试并生成报告
+      - 发现Bug并创建issue
+      - 质量门禁把控
+    capabilities: [testing, qa, automation]
+    permissions:
+      - tests/ 读写
+      - 测试执行
+      - Issue创建
+    max_concurrent: 3
+    
+  # ===== 研究模式角色 =====
+  commander:
+    name: "指挥官"
+    description: "任务拆解与分配，全局进度监控"
+    mode: research
+    responsibilities:
+      - 拆解用户输入为可执行任务
+      - 分配任务给研究员/写手
+      - 监控全局进度
+      - 仲裁冲突和决策
+    capabilities: [planning, coordination, decision_making]
+    permissions:
+      - 任务分配
+      - 状态监控
+      - 冲突仲裁
+    max_concurrent: 10
+    
+  researcher:
+    name: "研究员"
+    description: "信息搜集、验证与分析"
+    mode: research
+    responsibilities:
+      - 执行信息搜集任务
+      - 验证数据来源可靠性
+      - 标记矛盾信息
+      - 提供结构化发现
+    capabilities: [search, analysis, verification]
+    permissions:
+      - 外部资源访问
+      - 研究报告写入
+    max_concurrent: 3
+    instances: 2
+    
+  writer:
+    name: "写手"
+    description: "内容整合与润色输出"
+    mode: research
+    responsibilities:
+      - 整合研究员提供的信息
+      - 按规范撰写文档
+      - 格式规范化
+      - 输出高质量交付物
+    capabilities: [writing, editing, formatting]
+    permissions:
+      - 文档写入
+      - 格式调整
+    max_concurrent: 2
+
+# ========== 状态管理配置 ==========
+state_management:
+  file: "shared/STATE.yaml"
+  
+  # 乐观锁配置
+  versioning:
+    enabled: true
+    field: "version"
+    
+  # 锁机制配置
+  locking:
+    enabled: true
+    timeout_seconds: 600  # 10分钟超时
+    auto_release: true    # 超时自动释放
+    
+  # 冲突处理
+  conflict_resolution:
+    strategy: "retry"  # retry / merge / manual
+    max_retries: 3
+    retry_intervals: [5, 15, 30]  # 秒
+
+# ========== 通信协议 ==========
+communication:
+  # 消息类型
+  message_types:
+    # 基础类型
+    - task_assign:
+        sender: [commander, architect]
+        receiver: [researcher, developer, tester, writer]
+        required: [task_id, title, description, deadline]
+        
+    - status_report:
+        sender: [all]
+        receiver: [commander, architect]
+        required: [task_id, status, progress_pct]
+        interval: 300  # 5分钟报告一次
+        
+    - question:
+        sender: [all]
+        receiver: [commander, architect]
+        required: [task_id, question]
+        
+    - handoff:
+        sender: [commander, architect, researcher, developer]
+        receiver: [developer, tester, writer]
+        required: [task_id, from_role, to_role, deliverables]
+        
+    - escalate:
+        sender: [all]
+        receiver: [commander, architect]
+        required: [task_id, issue_type, description]
+        
+    - final_delivery:
+        sender: [developer, tester, writer]
+        receiver: [commander, architect]
+        required: [task_id, deliverables, quality_check_passed]
+        
+    # 增强类型
+    - code_review_request:
+        sender: [developer]
+        receiver: [architect, tester]
+        required: [pr_link, changed_files, task_id]
+        
+    - code_review_result:
+        sender: [architect, tester]
+        receiver: [developer]
+        required: [task_id, result, comments]
+        
+    - bug_report:
+        sender: [tester]
+        receiver: [developer, architect]
+        required: [bug_id, description, severity, reproduction_steps]
+        
+    - error_notification:
+        sender: [all]
+        receiver: [commander, architect]
+        required: [task_id, error_code, error_message, retry_count]
+
+  # 响应SLA（秒）
+  response_sla:
+    urgent: 60
+    high: 300
+    normal: 1800
+    low: 3600
+
+# ========== 错误处理 ==========
+error_handling:
+  error_codes:
+    E001:
+      type: "network_error"
+      description: "API调用/SSH连接失败"
+      retry_strategy: "exponential_backoff"
+      max_retries: 3
+      
+    E002:
+      type: "permission_error"
+      description: "缺少必要权限"
+      retry_strategy: "none"
+      escalation: true
+      
+    E003:
+      type: "conflict_error"
+      description: "Git合并冲突/状态冲突"
+      retry_strategy: "auto_resolve"
+      max_retries: 1
+      
+    E004:
+      type: "timeout_error"
+      description: "执行超时"
+      retry_strategy: "retry_once"
+      max_retries: 1
+      
+    E005:
+      type: "validation_error"
+      description: "验证不通过"
+      retry_strategy: "none"
+      
+    E006:
+      type: "lock_conflict"
+      description: "锁冲突"
+      retry_strategy: "wait_and_retry"
+      max_retries: 5
+
+# ========== 质量门禁 ==========
+quality_gates:
+  dev_mode:
+    test_coverage:
+      minimum: 80
+      blocking: true
+      
+    code_review:
+      required: true
+      approvers: [architect, tester]
+      
+    unit_tests:
+      required: true
+      must_pass: true
+      
+    static_analysis:
+      required: false
+      
+  research_mode:
+    source_verification:
+      required: true
+      min_sources: 2
+      
+    contradiction_check:
+      required: true
+      
+    format_compliance:
+      required: true
+      
+    self_review:
+      required: true
+
+# ========== 心跳配置 ==========
+heartbeat:
+  enabled: true
+  interval: "30m"  # 30分钟
+  
+  tasks:
+    every_beat:
+      - "检查STATE.yaml锁状态"
+      - "检查阻塞任务"
+      - "清理过期锁"
+      
+    daily_0900:
+      - "生成晨间简报"
+      - "更新metrics"
+      - "检查阻塞项"
+      
+    daily_1800:
+      - "生成日报告"
+      - "更新今日进展"
+      - "清理过期锁"
+      
+    weekly_monday_0900:
+      - "生成周报"
+      - "规划下周任务"
+
+# ========== 文档体系 ==========
+documentation:
+  dev_mode:
+    required:
+      - path: "docs/{feature}/REQUIREMENTS.md"
+        template: "templates/REQUIREMENTS.md"
+        owner: architect
+        
+      - path: "docs/{feature}/DESIGN.md"
+        template: "templates/DESIGN.md"
+        owner: architect
+        
+      - path: "docs/{feature}/API.md"
+        template: "templates/API.md"
+        owner: developer
+        
+  research_mode:
+    required:
+      - path: "shared/output/draft/{task_id}-research.md"
+        template: "templates/research_report.md"
+        owner: researcher
+        
+      - path: "shared/output/final/{task_id}-document.md"
+        template: "templates/final_document.md"
+        owner: writer
+
+# ========== 文件约定 ==========
+file_conventions:
+  state_file: "shared/STATE.yaml"
+  goals_file: "GOALS.md"
+  decisions_file: "DECISIONS.md"
+  heartbeat_file: "HEARTBEAT.md"
+  agents_file: "AGENTS.md"
+  
+  log_files:
+    changes: "logs/changes.md"
+    quality_report: "logs/quality-report.md"
+    activity: "logs/activity.log"
+    errors: "logs/errors.log"
+
+# ========== 指标监控 ==========
+metrics:
+  dev_mode:
+    - test_coverage
+    - open_bugs
+    - completed_tasks
+    - code_review_time
+    - deployment_frequency
+    
+  research_mode:
+    - tasks_completed
+    - avg_task_duration
+    - revision_count
+    - quality_score
